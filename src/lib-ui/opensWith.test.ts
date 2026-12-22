@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   viewOffers,
   APP_FORM_CONTRACT,
@@ -11,6 +13,10 @@ import {
 
 const policy = { offerable: ["open-wiki", "open-project"] };
 const marker = (o: unknown) => JSON.stringify(o);
+
+// §4b.1: an app-form or view `opensWith.version` is absent, "" or an exact version.
+const REFUSED_VERSIONS: unknown[] = ["^1", "1.x", "latest", "1.0 ", "1.2.3.4", 2, null];
+const ACCEPTED_VERSIONS: unknown[] = ["1", "1.0", "1.2.3", "", undefined];
 
 describe("parseOpensWith — an untrusted marker never throws", () => {
   it("names the marker file the specs name", () => {
@@ -69,6 +75,31 @@ describe("parseOpensWith — an untrusted marker never throws", () => {
     ["a task-form marker naming open-declared itself (a cycle)", marker({ opensWith: { task: "open-declared" }, kind: "board" })],
   ])("returns null for %s", (_why, text) => {
     expect(parseOpensWith(text as string)).toBeNull();
+  });
+
+  it.each(REFUSED_VERSIONS)("returns null for an app form at version %j (version-not-exact)", (version) => {
+    expect(parseOpensWith(marker({ opensWith: { app: "github:a/b", version }, kind: "board" }))).toBeNull();
+  });
+
+  it.each(ACCEPTED_VERSIONS)("offers an app form at version %j", (version) => {
+    expect(parseOpensWith(marker({ opensWith: { app: "github:a/b", version }, kind: "board" }))).toEqual({
+      task: APP_FORM_CONTRACT,
+      version: "1.0",
+      kind: "board",
+    });
+  });
+
+  it("leaves a task form's version alone: it is a contract version, not a bundle format", () => {
+    expect(parseOpensWith(marker({ opensWith: { task: "open-wiki", version: "^1" } }))).toMatchObject({ version: "^1" });
+  });
+
+  it("offers baton's real tickets marker, and not the same bytes at the range it once shipped", () => {
+    const real = readFileSync(join(__dirname, "__fixtures__/baton/tickets/immediately.run.json"), "utf8");
+    expect(parseOpensWith(real)).toEqual({ task: APP_FORM_CONTRACT, version: "1.0", kind: "wiki" });
+    // The first `version` in the file is the marker's own.
+    const ranged = real.replace('"version": "1.0"', '"version": "^1"');
+    expect(JSON.parse(ranged).opensWith.version).toBe("^1");
+    expect(parseOpensWith(ranged)).toBeNull();
   });
 
   it("returns null for absent bytes (an unreadable / missing marker)", () => {
@@ -246,6 +277,15 @@ describe("viewOffers — declared views", () => {
     ["an app-form marker with no kind", { opensWith: { app: "github:a/b" } }],
   ])("offers no views on a marker the host rejects as a whole: %s", (_why, top) => {
     expect(viewOffers(marker({ ...top, views: [board] }), declared)).toEqual([]);
+  });
+
+  it.each(REFUSED_VERSIONS)("drops a view at version %j and keeps its sibling", (version) => {
+    const ranged = { ...board, name: "Ranged", opensWith: { ...board.opensWith, version } };
+    expect(viewOffers(wiki([ranged, board]), declared).map((o) => o.view)).toEqual(["Roadmap board"]);
+  });
+
+  it.each(ACCEPTED_VERSIONS)("offers a view at version %j", (version) => {
+    expect(viewOffers(wiki([{ ...board, opensWith: { ...board.opensWith, version } }]), declared)).toHaveLength(1);
   });
 
   it("accepts the subtrees the host accepts, including a trailing slash", () => {

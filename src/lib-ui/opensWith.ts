@@ -90,6 +90,14 @@ export function openWithLabel(kind: string | undefined): string {
   return KIND_RE.test(trimmed) ? `Open as ${trimmed.toLowerCase()}` : "Open with its app";
 }
 
+// The host's rule for an app-form or view `opensWith.version`, ported (site-main
+// `contentMarker.ts` isExactBundleVersion / markerBundleVersion, the source of truth): absent
+// or `""` is the 1.0 default, an exact version string passes, and anything else (a range, a
+// number, null) is refused, never coerced.
+const isExactBundleVersion = (version: string): boolean => /^\d+(\.\d+){0,2}$/.test(version);
+const refusedBundleVersion = (raw: unknown): boolean =>
+  raw !== undefined && raw !== "" && !(typeof raw === "string" && isExactBundleVersion(raw));
+
 /** §4b.1a: at most this many declared views per marker; names are plain text ≤ 40 chars. */
 const MAX_VIEWS = 8;
 const VIEW_NAME_MAX = 40;
@@ -125,8 +133,8 @@ const unsafeSubtree = (s: unknown): boolean => {
  * with `view: <name>`. Offered only where the host would open it: the marker as a whole must
  * be one the host accepts ({@link parseOpensWith} — a rejected marker is refused before its
  * views are read), and each view passes the host's own view refusals (`parseViews`): app
- * form only, revision-less, no `entry`, a bundle-absolute traversal-free `subtree`, a plain
- * name, no duplicates, at most eight. A refused one would be a dead click (`no-target` does
+ * form only, revision-less, no `entry`, an exact `version`, a bundle-absolute traversal-free
+ * `subtree`, a plain name, no duplicates, at most eight. A refused one would be a dead click (`no-target` does
  * not withdraw the shared contract). The view's app is validated but never returned.
  *
  * The label is the view's name as written — not lower-cased and not held to the `kind`
@@ -152,6 +160,7 @@ export function viewOffers(text: string | null | undefined, policy: OpensWithPol
     if (!ow || typeof ow !== "object" || Array.isArray(ow) || "task" in ow || ow.entry !== undefined) continue;
     const app = ow.app;
     if (typeof app !== "string" || app === "" || app.includes("@") || app.includes("#")) continue;
+    if (refusedBundleVersion(ow.version)) continue;
     if (unsafeSubtree(e.subtree)) continue;
     seen.add(name);
     out.push({ task: APP_FORM_CONTRACT, version: "1.0", label: `Open as ${name}`, view: name });
@@ -194,9 +203,10 @@ export function parseOpensWith(text: string | null | undefined): OpensWithMarker
     // revision-in-app: a ref (`@…`) or a commit pin (`#…`) — the reader chooses the commit.
     if ((app as string).includes("@") || (app as string).includes("#")) return null;
     if (!(typeof kind === "string" && kind !== "")) return null; // missing-kind
+    if (refusedBundleVersion((opensWith as { version?: unknown }).version)) return null; // version-not-exact
     // Opened through the fixed contract at its own v1. The marker's `version` is the
     // BUNDLE format the opener must cover (§4b.1) — the host checks it against the
-    // opener's `opens` range, so it is not a contract version and not ours.
+    // opener's `opens` range, so it is not a contract version and is not passed on.
     return { task: APP_FORM_CONTRACT, version: "1.0", ...kindPart };
   }
   const hasTask = typeof task === "string" && task.trim() !== "";
