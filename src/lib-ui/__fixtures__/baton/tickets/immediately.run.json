@@ -1,0 +1,105 @@
+{
+  "opensWith": {
+    "app": "github:immediately-run/dibber-board",
+    "version": "1.0"
+  },
+  "kind": "wiki",
+  "views": [
+    {
+      "name": "Ticket board",
+      "opensWith": {
+        "app": "github:immediately-run/kanban-board",
+        "version": "1.0"
+      },
+      "subtree": "/",
+      "projection": {
+        "source": {
+          "recordSet": "tickets"
+        },
+        "map": {
+          "id": {
+            "from": "frontmatter.id"
+          },
+          "title": {
+            "from": "frontmatter.title"
+          },
+          "column": {
+            "from": "frontmatter.status",
+            "values": [
+              "available",
+              "in-progress",
+              "in-review",
+              "deferred",
+              "deprioritized",
+              "superseded"
+            ]
+          },
+          "order": {
+            "from": "frontmatter.order"
+          },
+          "labels": {
+            "from": "frontmatter.tags"
+          },
+          "body": {
+            "from": "content"
+          },
+          "updated": {
+            "from": "frontmatter.updated"
+          }
+        },
+        "writable": []
+      }
+    }
+  ],
+  "layout": {
+    "version": 1,
+    "recordSets": {
+      "tickets": {
+        "dir": "/",
+        "select": "*-*.mdx",
+        "record": "mdx-frontmatter",
+        "schema": "/item.schema.json",
+        "id": {
+          "from": "filename"
+        },
+        "unique": [
+          "tickets-archive"
+        ],
+        "wellKnown": {
+          "title": "frontmatter.title",
+          "status": {
+            "from": "frontmatter.status",
+            "values": [
+              "available",
+              "in-progress",
+              "in-review",
+              "deferred",
+              "deprioritized",
+              "superseded"
+            ],
+            "terminal": {
+              "value": "done",
+              "movesTo": "roadmap-archive"
+            }
+          },
+          "order": {
+            "from": "frontmatter.order",
+            "meaning": "execution"
+          },
+          "body": "content"
+        },
+        "writable": []
+      },
+      "tickets-archive": {
+        "dir": "/archive",
+        "select": "*-*.mdx",
+        "record": "mdx-frontmatter",
+        "schema": "/item.schema.json",
+        "id": {
+          "from": "filename"
+        },
+        "frozen": true
+      }
+    }
+  }
+}
