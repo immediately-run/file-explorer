@@ -45,6 +45,7 @@ const h = vi.hoisted(() => ({
   // The arg is recorded by the spy via the factory call below, so the impl needs
   // no param; assertions use `toHaveBeenCalledWith`.
   openInEditor: vi.fn((): Promise<void> => Promise.resolve()),
+  navigate: vi.fn(),
   // R3-440: reportReady — recorded, with the subscription state captured AT the
   // call so the ordering contract ("report immediately after subscribing") is
   // assertable rather than assumed.
@@ -81,6 +82,7 @@ vi.mock("@immediately-run/sdk/sandboxUtils", () => ({
 }));
 
 vi.mock("@immediately-run/sdk", () => ({
+  navigate: h.navigate,
   useMounts: () => h.mounts,
   useSessionMounts: () => h.sessionMounts,
   useEditorContext: () => ({
@@ -405,6 +407,7 @@ describe("R3-269 — add-a-space + manage-sharing entry points", () => {
       "/?href=" + encodeURIComponent("https://immediately.run/edit/github/a/b/main/"),
     );
     const open = vi.spyOn(window, "open").mockReturnValue(null);
+    h.navigate.mockClear();
     try {
       h.mounts = [{ type: "space", path: "/spaces/s1", id: "space:s1", name: "Shared notes" }];
       const user = userEvent.setup();
@@ -415,11 +418,9 @@ describe("R3-269 — add-a-space + manage-sharing entry points", () => {
       fireEvent.contextMenu(within(tree).getByText("Shared notes"));
       const menu = await screen.findByRole("menu");
       await user.click(within(menu).getByRole("menuitem", { name: /Manage sharing/ }));
-      expect(open).toHaveBeenCalledWith(
-        "https://immediately.run/spaces?space=s1",
-        "_blank",
-        "noopener,noreferrer",
-      );
+      // The host is asked to navigate; the app opens no window (IR-385).
+      expect(h.navigate).toHaveBeenCalledWith("https://immediately.run/spaces/s1");
+      expect(open).not.toHaveBeenCalled();
     } finally {
       open.mockRestore();
       window.history.replaceState({}, "", "/");
