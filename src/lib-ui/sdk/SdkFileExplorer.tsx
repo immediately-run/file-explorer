@@ -12,6 +12,7 @@ import { FolderTree, Eye, EyeOff, Plus, Users, BookOpen, Play } from "lucide-rea
 import {
   useEditorContext,
   listSettingsApps,
+  navigate,
   openSettingsOf,
   reportReady,
   requestMount,
@@ -38,8 +39,8 @@ import type { ExplorerActions, MenuItem, RowCtx } from "../types";
 const actions: ExplorerActions = makeSdkActions();
 
 // The HOST origin, recovered from the iframe's `?href=` boot param (the sandbox URL
-// carries the host page it renders for). Needed to open host routes (`/spaces`) in a
-// new tab — a relative URL would resolve against the sandbox origin. Null when absent
+// carries the host page it renders for). Needed to name host routes (`/spaces`) — a
+// relative URL would resolve against the sandbox origin. Null when absent
 // (plain `vite dev`), in which case host-route affordances are hidden, never broken.
 const getHostOrigin = (): string | null => {
   try {
@@ -51,15 +52,13 @@ const getHostOrigin = (): string | null => {
 };
 
 /** The full-tab space-manager, at a space (R3-269 D4: entry point only — the
- *  membership/share/create VERBS stay in space-manager, R-SPACES-7). */
+ *  membership/share/create VERBS stay in space-manager, R-SPACES-7). The host performs
+ *  the navigation, in this tab: this frame may not open windows (IR-385), and a window it
+ *  opened would inherit the sandbox, where the host's page does not start. */
 const openManageSharing = (spaceId: string) => {
   const hostOrigin = getHostOrigin();
   if (!hostOrigin) return;
-  window.open(
-    `${hostOrigin}/spaces?space=${encodeURIComponent(spaceId)}`,
-    "_blank",
-    "noopener,noreferrer",
-  );
+  navigate(`${hostOrigin}/spaces/${encodeURIComponent(spaceId)}`);
 };
 
 function SdkFileExplorer() {
